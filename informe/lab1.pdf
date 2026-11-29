@@ -1,0 +1,11 @@
+#Secciones a desarrollar (max 10 paginas)
+#1.Intro y Arquitectura (aprox 1 pag): Objetivos, esquema del paquete, flujo de pruebas y ejecucion Docker
+#2.Parte comun (señales 1D y NumPy):Va el trabajo indivudal que cada uno hizo como subsecciones: muestreo (aprox 1pag); DFT (1-2pgs);convolucion(aprox 1pag);Filtros(aprox 1pag)
+#3.Caso Aplicado C: Procesamiento de Imágenes 2D(aprox 4 pags): 3.1 DFT 2D separable e intercambio de fase
+
+3.2 Ruido periódico sintético y filtros notch (ideal vs. gaussiano)
+
+3.3 Filtrado espacial 2D vs. frecuencial y métricas PSNR/SSIM
+
+3.4 Caso real sin referencia y aliasing espacial (zone plate)
+#4. Discusion Critica y Conclusiones(1 pag aprox):Limitaciones de cada método, compromiso costo computacional vs. precisión y síntesis de hallazgos
