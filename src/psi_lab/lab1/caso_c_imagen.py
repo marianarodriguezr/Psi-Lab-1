@@ -108,3 +108,19 @@ def dft2(imagen, dft1=np.fft.fft):
 
     return X
 
+
+def idft2(X, idft1=np.fft.ifft):
+    """DFT 2D inversa separable: IDFT 1D por filas y luego por columnas
+    idft1 es la IDFT 1D a usar: np.fft.ifft (rapida, para imagenes)
+    o psi_lab.lab1.dft.idft (propia, para validar en tests)"""
+
+    filas, columnas = X.shape
+    x = np.zeros((filas, columnas), dtype=complex)
+
+    for i in range(filas):
+        x[i, :] = idft1(X[i, :])
+
+    for j in range(columnas):
+        x[:, j] = idft1(x[:, j])
+
+    return x

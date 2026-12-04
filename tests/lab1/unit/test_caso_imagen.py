@@ -9,10 +9,11 @@ from psi_lab.lab1.caso_c_imagen import (
     convolucion_2d_separable,
     dft2,
     evaluar_restauracion,
+    idft2,
     nucleo_gaussiano_1d,
     psnr,
 )
-from psi_lab.lab1.dft import dft
+from psi_lab.lab1.dft import dft, idft
 
 
 def test_nucleo_gaussiano_normalizado_y_simetrico():
@@ -61,3 +62,8 @@ def test_psnr_y_ssim_propiedades():
 def test_dft2_coincide_con_fft2():
     M = np.random.default_rng(0).standard_normal((4, 6))
     assert np.allclose(dft2(M, dft1=dft), np.fft.fft2(M))
+
+
+def test_idft2_coincide_con_ift2():
+    m = np.random.default_rng(0).standard_normal((4, 6))
+    assert np.allclose(idft2(m, idft1=idft), np.fft.ifft2(m))
