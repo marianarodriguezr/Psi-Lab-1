@@ -88,3 +88,23 @@ def evaluar_restauracion(
         "psnr_db": psnr(im_limpia, im_filtrada, max_val=max_val),
         "ssim": float(ssim(im_limpia, im_filtrada, data_range=max_val)),
     }
+
+
+def dft2(imagen, dft1=np.fft.fft):
+    """DFT 2D separable: DFT 1D por filas y luego por columnas.
+    
+    dft1 es la DFT 1D a usar: np.fft.fft (rapida, para imagenes)
+    o psi_lab.lab1.dft.dft (creada, validar el test con matrices pequenias)."""
+    filas, columnas = imagen.shape      # Variables para representar el tamanio de la imagen
+    X = np.zeros((filas, columnas), dtype=complex)      # Matriz inicializada en 0 de tamano de la imagen valores complejos
+
+    # DFT para cada fila
+    for i in range(filas):
+        X[i, :] = dft1(imagen[i, :])
+
+    # DFT para cada columna (sobre el resultado de las filas)
+    for j in range(columnas):
+        X[:, j] = dft1(X[:, j])
+
+    return X
+

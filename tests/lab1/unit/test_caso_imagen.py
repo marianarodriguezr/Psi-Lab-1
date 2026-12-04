@@ -7,10 +7,12 @@ import pytest
 
 from psi_lab.lab1.caso_c_imagen import (
     convolucion_2d_separable,
+    dft2,
     evaluar_restauracion,
     nucleo_gaussiano_1d,
     psnr,
 )
+from psi_lab.lab1.dft import dft
 
 
 def test_nucleo_gaussiano_normalizado_y_simetrico():
@@ -54,3 +56,8 @@ def test_psnr_y_ssim_propiedades():
     metricas = evaluar_restauracion(im, im, max_val=1.0)
     assert np.isinf(metricas["psnr_db"])
     assert metricas["ssim"] == pytest.approx(1.0)
+
+
+def test_dft2_coincide_con_fft2():
+    M = np.random.default_rng(0).standard_normal((4, 6))
+    assert np.allclose(dft2(M, dft1=dft), np.fft.fft2(M))
