@@ -4,15 +4,14 @@ import os
 
 import matplotlib.pyplot as plt
 import numpy as np
-from skimage import data, img_as_float
-from skimage.color import rgb2gray
 
 from psi_lab.lab1.caso_c_imagen import dft2, intercambiar_fase
+from psi_lab.lab1.datos import cargar_astronaut, cargar_camera
 
 
 def _magnitud_y_fase(out_dir):
     """Muestra la imagen camera, la magnitud (log) y la fase de su DFT 2D."""
-    img = img_as_float(data.camera())
+    img = cargar_camera()
     img_dft2 = dft2(img)
     np.fft.fftshift(img_dft2)
 
@@ -40,8 +39,8 @@ def _magnitud_y_fase(out_dir):
 
 
 def _intercambio_fase(out_dir):
-    a = img_as_float(data.camera())
-    b = rgb2gray(data.astronaut())
+    a = cargar_camera()
+    b = cargar_astronaut()
 
     mezcla1 = intercambiar_fase(a, b) # Magnitud de a fase de b
     mezcla2 = intercambiar_fase(b, a) # Magnitud de b fase de a
