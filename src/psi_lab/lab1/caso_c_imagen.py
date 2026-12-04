@@ -124,3 +124,19 @@ def idft2(X, idft1=np.fft.ifft):
         x[:, j] = idft1(x[:, j])
 
     return x
+
+
+def intercambiar_fase(imagen_magnitud, imagen_fase):
+    """Imagen con la magnitud espectral de imagen_magnitud y la fase en imagen_fase.
+       Ambas imagenes deben tener mismo tamano"""
+
+    A = dft2(imagen_magnitud)
+    B = dft2(imagen_fase)
+
+    # Se arma el espectro "mezclado"
+    # C = |A| * e⁽j*fase(B)⁾
+
+    C = np.abs(A) * np.exp(1j*np.angle(B))
+
+    # Se devuelve a la imagen con idft2 utilizado en C (solo parte real)
+    return np.real(idft2(C))
