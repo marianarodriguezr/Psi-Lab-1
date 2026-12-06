@@ -11,14 +11,16 @@ from skimage import data
 from psi_lab.lab1.caso_c_imagen import (
     agregar_ruido_periodico,
     aplicar_mascara_notch,
+    convolucion_2d_separable,
     detectar_picos_periodicos,
     dft2,
     evaluar_restauracion,
     intercambiar_fase,
     mascara_notch_gaussiana,
     mascara_notch_ideal,
+    nucleo_gaussiano_1d,
 )
-from psi_lab.lab1.datos import cargar_astronaut, cargar_camera
+from psi_lab.lab1.datos import cargar_astronaut, cargar_camera, cargar_foto_moire
 
 
 def _guardar_csv(ruta, filas):
@@ -194,7 +196,7 @@ def _magnitud_y_fase(out_dir):
     """Muestra la imagen camera, la magnitud (log) y la fase de su DFT 2D."""
     img = cargar_camera()
     img_dft2 = dft2(img)
-    np.fft.fftshift(img_dft2)
+    img_dft2 = np.fft.fftshift(img_dft2)
 
     # Se crea la figura
     fig, ax = plt.subplots(1, 3, figsize=(15, 5))
@@ -252,6 +254,117 @@ def _intercambio_fase(out_dir):
     fig.savefig(os.path.join(out_dir, "caso_c_intercambio_fase.png"))
     plt.close(fig)
 
+def _comparar_espacial_vs_notch(out_dir):
+    """Compara suavizado espacial gaussiano 2D frente a filtro notch (Tarea C.3)."""
+    limpia = cargar_camera()
+    contaminada = agregar_ruido_periodico(limpia, 0.2, 40, 25)
+    pares = detectar_picos_periodicos(contaminada)
+
+    # Restauracion selectiva en frecuencia (Notch gaussiano)
+    mascara_notch = mascara_notch_gaussiana(limpia.shape, pares, sigma=3)
+    im_notch = aplicar_mascara_notch(contaminada, mascara_notch)
+    met_notch = evaluar_restauracion(limpia, im_notch)
+
+    filas = [
+        {"metodo": "contaminada", "parametro": 0.0, **evaluar_restauracion(limpia, contaminada)},
+        {"metodo": "notch_gaussiana", "parametro": 3.0, **met_notch},
+    ]
+
+    # Barrido de suavizado espacial 2D separable con nucleo gaussiano
+    imagenes_espaciales = {}
+    for sigma in [1.5, 3.0, 4.5]:
+        kernel = nucleo_gaussiano_1d(sigma)
+        im_suavizada = convolucion_2d_separable(contaminada, kernel)
+        met = evaluar_restauracion(limpia, im_suavizada)
+        filas.append({"metodo": "gaussiana_espacial", "parametro": sigma, **met})
+        imagenes_espaciales[sigma] = (im_suavizada, met)
+
+    _guardar_csv(Path(out_dir) / "caso_c_espacial_vs_notch.csv", filas)
+
+    # Figura comparativa 2x2: Contaminada, Notch, Espacial sigma=1.5 y sigma=4.5
+    fig, ejes = plt.subplots(2, 2, figsize=(10, 10))
+    try:
+        met_ruido = evaluar_restauracion(limpia, contaminada)
+        im_s15, met_s15 = imagenes_espaciales[1.5]
+        im_s45, met_s45 = imagenes_espaciales[4.5]
+
+        paneles = [
+            (contaminada, f"Contaminada\nPSNR={met_ruido['psnr_db']:.2f} dB | SSIM={met_ruido['ssim']:.3f}"),
+            (im_notch, f"Notch Gaussiano (sigma=3)\nPSNR={met_notch['psnr_db']:.2f} dB | SSIM={met_notch['ssim']:.3f}"),
+            (im_s15, f"Espacial Gaussiana (sigma=1.5)\nPSNR={met_s15['psnr_db']:.2f} dB | SSIM={met_s15['ssim']:.3f}"),
+            (im_s45, f"Espacial Gaussiana (sigma=4.5)\nPSNR={met_s45['psnr_db']:.2f} dB | SSIM={met_s45['ssim']:.3f}"),
+        ]
+        for eje, (img, titulo) in zip(ejes.flat, paneles):
+            eje.imshow(img, cmap="gray", vmin=0, vmax=1)
+            eje.set_title(titulo)
+            eje.axis("off")
+
+        fig.suptitle("C.3 · Filtrado selectivo Notch vs. Suavizado espacial gaussiano 2D")
+        fig.tight_layout()
+        fig.savefig(Path(out_dir) / "caso_c_espacial_vs_notch.png", dpi=160)
+    finally:
+        plt.close(fig)
+
+def _caso_real_moire(out_dir):
+    """Aplica filtrado notch a una fotografia real con patron moire (Tarea C.4)."""
+    imagen = cargar_foto_moire()
+    if imagen.ndim == 3:
+        imagen = np.mean(imagen, axis=2)
+    imagen = np.asarray(imagen, dtype=np.float64)
+
+    # En imagenes reales el patron moire suele tener varios armonicos
+    pares = detectar_picos_periodicos(
+        imagen,
+        n_pares=4,
+        radio_dc=10,
+        separacion=5,
+        umbral_db=14,
+    )
+    mascara = mascara_notch_gaussiana(imagen.shape, pares, sigma=4.0)
+    filtrada = np.clip(aplicar_mascara_notch(imagen, mascara), 0.0, 1.0)
+
+    # Espectros antes y despues (sin referencia limpia, se evalua en frecuencia y bordes)
+    esp_antes = np.abs(np.fft.fftshift(np.fft.fft2(imagen)))
+    esp_despues = np.abs(np.fft.fftshift(np.fft.fft2(filtrada)))
+    db_antes = 20 * np.log10(np.maximum(esp_antes / np.max(esp_antes), 1e-8))
+    db_despues = 20 * np.log10(np.maximum(esp_despues / np.max(esp_antes), 1e-8))
+
+    alto, ancho = imagen.shape
+    cy, cx = alto // 2, ancho // 2
+    recorte = (slice(max(0, cy - 128), min(alto, cy + 128)), slice(max(0, cx - 128), min(ancho, cx + 128)))
+
+    fig, ejes = plt.subplots(2, 3, figsize=(15, 9))
+    try:
+        ejes[0, 0].imshow(imagen, cmap="gray", vmin=0, vmax=1)
+        ejes[0, 0].set_title("Foto real con moire (Original)")
+        ejes[0, 0].axis("off")
+
+        ejes[0, 1].imshow(imagen[recorte], cmap="gray", vmin=0, vmax=1)
+        ejes[0, 1].set_title("Detalle central (Original)")
+        ejes[0, 1].axis("off")
+
+        ejes[0, 2].imshow(db_antes, cmap="magma", vmin=-90, vmax=0)
+        for par in pares:
+            ejes[0, 2].scatter(par[:, 1], par[:, 0], facecolors="none", edgecolors="cyan", s=80)
+        ejes[0, 2].set_title(f"Espectro original ({len(pares)} pares detectados)")
+
+        ejes[1, 0].imshow(filtrada, cmap="gray", vmin=0, vmax=1)
+        ejes[1, 0].set_title("Restaurada (Notch gaussiano sigma=4)")
+        ejes[1, 0].axis("off")
+
+        ejes[1, 1].imshow(filtrada[recorte], cmap="gray", vmin=0, vmax=1)
+        ejes[1, 1].set_title("Detalle central (Sin franjas)")
+        ejes[1, 1].axis("off")
+
+        ejes[1, 2].imshow(db_despues, cmap="magma", vmin=-90, vmax=0)
+        ejes[1, 2].set_title("Espectro residual tras Notch")
+
+        fig.suptitle("C.4 · Caso real sin referencia: eliminacion de patron moire")
+        fig.tight_layout()
+        fig.savefig(Path(out_dir) / "caso_c_real_moire.png", dpi=160)
+    finally:
+        plt.close(fig)
+
 
 def generar(out_dir="out"):
     """
@@ -264,7 +377,8 @@ def generar(out_dir="out"):
     _magnitud_y_fase(out_dir)
     _intercambio_fase(out_dir)
     _generar_notch(out_dir)
-
+    _comparar_espacial_vs_notch(out_dir)
+    _caso_real_moire(out_dir)
 
 if __name__ == "__main__":
     generar()

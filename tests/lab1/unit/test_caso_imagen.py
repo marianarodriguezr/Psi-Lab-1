@@ -4,6 +4,7 @@ import csv
 
 import numpy as np
 import pytest
+from scipy.ndimage import convolve
 
 """Pruebas unitarias para convolucion 2D separable y metricas de imagen."""
 
@@ -51,6 +52,18 @@ def test_convolucion_2d_atenua_ruido():
     filtrada = convolucion_2d_separable(ruido, k)
 
     assert np.var(filtrada) < np.var(ruido)
+
+def test_convolucion_2d_coincide_con_referencia_espacial():
+    """Verifica que la convolucion separable por FFT coincide con la 2D exacta."""
+    rng = np.random.default_rng(7)
+    im = rng.uniform(0.0, 1.0, size=(24, 30))
+    k1d = nucleo_gaussiano_1d(sigma=1.2)
+    kernel_2d = np.outer(k1d, k1d)
+
+    esperado = convolve(im, kernel_2d, mode="nearest")
+    obtenido = convolucion_2d_separable(im, k1d)
+
+    assert np.allclose(obtenido, esperado, atol=1e-11)
 
 
 def test_psnr_y_ssim_propiedades():
@@ -450,6 +463,11 @@ def test_experimento_caso_combina_dft_y_notch_con_datos_sinteticos(tmp_path, mon
     imagen = np.random.default_rng(2026).integers(80, 160, size=(128, 160), dtype=np.uint8)
     monkeypatch.setattr(exp_caso.data, "camera", lambda: imagen.copy())
     monkeypatch.setattr(exp_caso.data, "astronaut", lambda: np.repeat(imagen[:, :, None], 3, axis=2))
+    monkeypatch.setattr(
+        exp_caso,
+        "cargar_foto_moire",
+        lambda: agregar_ruido_periodico(imagen.astype(np.float64) / 255.0, 0.2, 20, 15),
+    )
     figuras_previas = plt.get_fignums()
     exp_caso.generar(tmp_path)
     destino = tmp_path / "caso_c_notch"
