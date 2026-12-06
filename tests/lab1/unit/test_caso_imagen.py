@@ -12,12 +12,16 @@ from psi_lab.lab1.caso_c_imagen import (
     aplicar_mascara_notch,
     convolucion_2d_separable,
     detectar_picos_periodicos,
+    dft2,
     evaluar_restauracion,
+    idft2,
+    intercambiar_fase,
     mascara_notch_gaussiana,
     mascara_notch_ideal,
     nucleo_gaussiano_1d,
     psnr,
 )
+from psi_lab.lab1.dft import dft, idft
 
 
 def test_nucleo_gaussiano_normalizado_y_simetrico():
@@ -437,7 +441,7 @@ def test_aplicar_notch_rechaza_mascara_asimetrica(forma):
         aplicar_mascara_notch(np.zeros(forma), mascara)
 
 
-def test_experimento_notch_genera_resultados_sinteticos(tmp_path, monkeypatch):
+def test_experimento_caso_combina_dft_y_notch_con_datos_sinteticos(tmp_path, monkeypatch):
     import matplotlib.pyplot as plt
 
     from psi_lab.lab1.experimentos import exp_caso
@@ -445,10 +449,13 @@ def test_experimento_notch_genera_resultados_sinteticos(tmp_path, monkeypatch):
     # El CI usa una imagen sintetica y no carga fotografias ni descarga datos.
     imagen = np.random.default_rng(2026).integers(80, 160, size=(128, 160), dtype=np.uint8)
     monkeypatch.setattr(exp_caso.data, "camera", lambda: imagen.copy())
+    monkeypatch.setattr(exp_caso.data, "astronaut", lambda: np.repeat(imagen[:, :, None], 3, axis=2))
     figuras_previas = plt.get_fignums()
     exp_caso.generar(tmp_path)
     destino = tmp_path / "caso_c_notch"
     assert plt.get_fignums() == figuras_previas
+    for nombre in ["caso_c_magnitud_fase.png", "caso_c_intercambio_fase.png"]:
+        assert (tmp_path / nombre).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
     for nombre in ["comparacion_notch", "espectro_mascaras", "ringing"]:
         assert (destino / f"{nombre}.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         assert (destino / f"{nombre}.pdf").read_bytes().startswith(b"%PDF-")
@@ -471,3 +478,29 @@ def test_experimento_notch_genera_resultados_sinteticos(tmp_path, monkeypatch):
     with (destino / "ringing.csv").open(encoding="utf-8", newline="") as archivo:
         ringing = {fila["metodo"]: fila for fila in csv.DictReader(archivo)}
     assert 0 <= float(ringing["gaussiana"]["energia_lejana"]) < float(ringing["ideal"]["energia_lejana"])
+
+
+def test_dft2_coincide_con_fft2():
+    M = np.random.default_rng(0).standard_normal((4, 6))
+    assert np.allclose(dft2(M, dft1=dft), np.fft.fft2(M))
+
+
+def test_idft2_coincide_con_ifft2():
+    m = np.random.default_rng(0).standard_normal((4, 6))
+    assert np.allclose(idft2(m, idft1=idft), np.fft.ifft2(m))
+
+
+def test_intercambiar_fase():
+
+    # Se crean matrices distintas 8x8
+    rng = np.random.default_rng(0)
+    a = rng.standard_normal((8, 8))
+    b = rng.standard_normal((8, 8))
+
+    # Se realizan dos comprobaciones
+    # Que de el mismo resultado
+    assert np.allclose(intercambiar_fase(a, a), a)
+
+    # El resultado debe conservar la magnitud de la primera imagen
+    r = intercambiar_fase(a, b)
+    assert np.allclose(np.abs(dft2(r)), np.abs(dft2(a)))

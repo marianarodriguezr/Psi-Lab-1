@@ -278,3 +278,55 @@ def aplicar_mascara_notch(imagen, mascara):
     # ifftshift es necesario tambien en tamaños impares: no equivale siempre a fftshift.
     salida = np.fft.ifft2(np.fft.ifftshift(espectro * mascara))
     return salida.real
+
+
+def dft2(imagen, dft1=np.fft.fft):
+    """DFT 2D separable: DFT 1D por filas y luego por columnas.
+
+    dft1 es la DFT 1D a usar: np.fft.fft (rapida, para imagenes)
+    o psi_lab.lab1.dft.dft (creada, validar el test con matrices pequenias)."""
+    filas, columnas = imagen.shape      # Variables para representar el tamanio de la imagen
+    X = np.zeros((filas, columnas), dtype=complex)      # Matriz inicializada en 0 de tamano de la imagen valores complejos
+
+    # DFT para cada fila
+    for i in range(filas):
+        X[i, :] = dft1(imagen[i, :])
+
+    # DFT para cada columna (sobre el resultado de las filas)
+    for j in range(columnas):
+        X[:, j] = dft1(X[:, j])
+
+    return X
+
+
+def idft2(X, idft1=np.fft.ifft):
+    """DFT 2D inversa separable: IDFT 1D por filas y luego por columnas
+    idft1 es la IDFT 1D a usar: np.fft.ifft (rapida, para imagenes)
+    o psi_lab.lab1.dft.idft (propia, para validar en tests)"""
+
+    filas, columnas = X.shape
+    x = np.zeros((filas, columnas), dtype=complex)
+
+    for i in range(filas):
+        x[i, :] = idft1(X[i, :])
+
+    for j in range(columnas):
+        x[:, j] = idft1(x[:, j])
+
+    return x
+
+
+def intercambiar_fase(imagen_magnitud, imagen_fase):
+    """Imagen con la magnitud espectral de imagen_magnitud y la fase en imagen_fase.
+       Ambas imagenes deben tener mismo tamano"""
+
+    A = dft2(imagen_magnitud)
+    B = dft2(imagen_fase)
+
+    # Se arma el espectro "mezclado"
+    # C = |A| * e⁽j*fase(B)⁾
+
+    C = np.abs(A) * np.exp(1j*np.angle(B))
+
+    # Se devuelve a la imagen con idft2 utilizado en C (solo parte real)
+    return np.real(idft2(C))

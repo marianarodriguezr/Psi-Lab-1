@@ -1,17 +1,21 @@
-"""Experimentos C.2 y C.3: ruido periodico y comparacion de mascaras notch."""
+"""Experimentos C.1, C.2 y C.3: DFT 2D, intercambio de fase y filtros notch."""
 
 import csv
+import os
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from skimage import data
+from skimage import data, img_as_float
+from skimage.color import rgb2gray
 
 from psi_lab.lab1.caso_c_imagen import (
     agregar_ruido_periodico,
     aplicar_mascara_notch,
     detectar_picos_periodicos,
+    dft2,
     evaluar_restauracion,
+    intercambiar_fase,
     mascara_notch_gaussiana,
     mascara_notch_ideal,
 )
@@ -143,7 +147,7 @@ def _ringing(out_dir):
     _guardar_csv(out_dir / "ringing.csv", filas)
 
 
-def generar(out_dir="out"):
+def _generar_notch(out_dir):
     """
     entrada: out_dir, directorio de salida ("out" por defecto).
     descripcion: Reproduce unicamente los experimentos C.2 y C.3 de ruido
@@ -179,11 +183,87 @@ def generar(out_dir="out"):
         "1e-16 solo afecta al grafico logaritmico. Ambos filtros pueden oscilar, "
         "se compara el alcance de sus colas en este diseño.\n\n"
         "Ejecucion desde la raiz: python -m psi_lab.lab1.experimentos.exp_caso\n\n"
-        "Este modulo cubre nuestra seccion notch. Las actividades C.1, C.4 y C.5 "
+        "Estas tablas cubren nuestra seccion notch. Las actividades C.4 y C.5 "
         "y la comparacion con filtrado espacial corresponden a la integracion del equipo.\n"
     )
     (destino / "metodo.md").write_text(metodo, encoding="utf-8")
     print(f"exp_caso: resultados notch guardados en {destino}")
+
+
+def _magnitud_y_fase(out_dir):
+    """Muestra la imagen camera, la magnitud (log) y la fase de su DFT 2D."""
+    img = img_as_float(data.camera())
+    img_dft2 = dft2(img)
+    np.fft.fftshift(img_dft2)
+
+    # Se crea la figura
+    fig, ax = plt.subplots(1, 3, figsize=(15, 5))
+
+    # Panel 0: original
+    ax[0].imshow(img, cmap="gray")
+    ax[0].set_title("Original")
+    ax[0].axis("off")
+
+    # Panel 1: la magnitud de log
+    ax[1].imshow(np.log1p(np.abs(img_dft2)), cmap="gray")
+    ax[1].set_title("Magnitud (log)")
+    ax[1].axis("off")
+
+    # Panel 2: la fase
+    ax[2].imshow(np.angle(img_dft2), cmap="gray")
+    ax[2].set_title("La fase")
+    ax[2].axis("off")
+
+    fig.tight_layout()
+    fig.savefig(os.path.join(out_dir, "caso_c_magnitud_fase.png"))
+    plt.close(fig)
+
+
+def _intercambio_fase(out_dir):
+    a = img_as_float(data.camera())
+    b = rgb2gray(data.astronaut())
+
+    mezcla1 = intercambiar_fase(a, b) # Magnitud de a fase de b
+    mezcla2 = intercambiar_fase(b, a) # Magnitud de b fase de a
+
+    fig, ax = plt.subplots(2, 2, figsize=(10, 10)) # Se crean las figuras 2x2
+
+    # Panel 0: Camera original
+    ax[0, 0].imshow(a, cmap="gray")
+    ax[0, 0].set_title("Camera original")
+    ax[0, 0].axis("off")
+
+    # Panel 1: Astronaut original
+    ax[0, 1].imshow(b, cmap="gray")
+    ax[0, 1].set_title("Astronaut original")
+    ax[0, 1].axis("off")
+
+    # Panel 2: Magnitud de camera + fase de astronaut
+    ax[1, 0].imshow(mezcla1, cmap="gray")
+    ax[1, 0].set_title("Magnitud de camera + fase de astronaut")
+    ax[1, 0].axis("off")
+
+    # Panel 3: Magnitud de astronaut + fase de camera
+    ax[1, 1].imshow(mezcla2, cmap="gray")
+    ax[1, 1].set_title("Magnitud de astronaut + fase de camera")
+    ax[1, 1].axis("off")
+
+    fig.tight_layout()
+    fig.savefig(os.path.join(out_dir, "caso_c_intercambio_fase.png"))
+    plt.close(fig)
+
+
+def generar(out_dir="out"):
+    """
+    entrada: out_dir, directorio de salida ("out" por defecto).
+    descripcion: Ejecuta DFT 2D e intercambio de fase (C.1), seguido de ruido
+        periodico y filtros notch (C.2 y C.3), conservando ambos experimentos.
+    salida: Figuras C.1 en out_dir y resultados notch en caso_c_notch.
+    """
+    Path(out_dir).mkdir(parents=True, exist_ok=True)
+    _magnitud_y_fase(out_dir)
+    _intercambio_fase(out_dir)
+    _generar_notch(out_dir)
 
 
 if __name__ == "__main__":
