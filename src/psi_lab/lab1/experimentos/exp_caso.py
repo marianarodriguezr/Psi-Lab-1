@@ -6,8 +6,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from skimage import data, img_as_float
-from skimage.color import rgb2gray
+from skimage import data
 
 from psi_lab.lab1.caso_c_imagen import (
     agregar_ruido_periodico,
@@ -19,6 +18,7 @@ from psi_lab.lab1.caso_c_imagen import (
     mascara_notch_gaussiana,
     mascara_notch_ideal,
 )
+from psi_lab.lab1.datos import cargar_astronaut, cargar_camera
 
 
 def _guardar_csv(ruta, filas):
@@ -192,7 +192,7 @@ def _generar_notch(out_dir):
 
 def _magnitud_y_fase(out_dir):
     """Muestra la imagen camera, la magnitud (log) y la fase de su DFT 2D."""
-    img = img_as_float(data.camera())
+    img = cargar_camera()
     img_dft2 = dft2(img)
     np.fft.fftshift(img_dft2)
 
@@ -220,8 +220,8 @@ def _magnitud_y_fase(out_dir):
 
 
 def _intercambio_fase(out_dir):
-    a = img_as_float(data.camera())
-    b = rgb2gray(data.astronaut())
+    a = cargar_camera()
+    b = cargar_astronaut()
 
     mezcla1 = intercambiar_fase(a, b) # Magnitud de a fase de b
     mezcla2 = intercambiar_fase(b, a) # Magnitud de b fase de a
