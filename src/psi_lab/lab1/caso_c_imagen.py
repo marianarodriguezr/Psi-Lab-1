@@ -17,7 +17,10 @@ from psi_lab.lab1.convolucion import convolucion_fft
 """Funciones de procesamiento espacial y frecuencial 2D."""
 
 def nucleo_gaussiano_1d(sigma: float, radio: int | None = None) -> np.ndarray:
-    """Construye un kernel gaussiano 1D normalizado (suma igual a 1)."""
+    """Construye un kernel gaussiano 1D normalizado (suma igual a 1).
+    Entradas: sigma (float > 0, desviación estándar en píxeles), radio (int, por defecto 3 sigma).
+    Salida: Vector 1D float64.
+    """
     if sigma <= 0:
         raise ValueError("El parametro sigma debe ser estrictamente positivo.")
     if radio is None:
@@ -36,6 +39,8 @@ def convolucion_2d_separable(
 
     Extiende los bordes por replicacion (mode='edge') para evitar oscurecimiento
     en los margenes y reutiliza convolucion_fft en cada eje.
+    Entradas: imagen (matriz 2D float64), kernel_1d (vector 1D de largo impar).
+    Salida: Imagen filtrada 2D de iguales dimensiones que imagen.
     """
     im = np.asarray(imagen, dtype=np.float64)
     k = np.asarray(kernel_1d, dtype=np.float64)
@@ -68,7 +73,9 @@ def psnr(
     im_evaluada: np.ndarray,
     max_val: float = 1.0,
 ) -> float:
-    """Calcula la relacion senal/ruido pico (PSNR) en dB desde cero para evaluar fidelidad de restauracion de imagenes."""
+    """Calcula la relacion senal/ruido pico (PSNR) en dB desde cero para evaluar fidelidad de restauracion de imagenes.
+    Entradas: im_referencia, im_evaluada (matrices 2D de igual forma), max_val (float, rango dinámico de intensidad).
+    Salida: float en dB (inf si MSE = 0)."""
     ref = np.asarray(im_referencia, dtype=np.float64)
     ev = np.asarray(im_evaluada, dtype=np.float64)
     if ref.shape != ev.shape:
@@ -79,6 +86,8 @@ def psnr(
         return float("inf")
     return float(10.0 * np.log10((max_val**2) / mse))
 
+#Evalúa simultáneamente fidelidad por error cuadrático (psnr) y similitud estructural (ssim).
+#Salida: Diccionario {"psnr_db": float, "ssim": float}.
 
 def evaluar_restauracion(
     im_limpia: np.ndarray,
