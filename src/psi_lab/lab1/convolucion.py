@@ -2,6 +2,7 @@
 
 import numpy as np
 
+
 def convolucion_directa(x, h):
     """Calcula la convolucion lineal completa de largo len(x) + len(h) - 1.
 
