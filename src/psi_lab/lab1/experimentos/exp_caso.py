@@ -6,6 +6,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from skimage import data
 
 from psi_lab.lab1.caso_c_imagen import (
     agregar_ruido_periodico,
@@ -17,6 +18,7 @@ from psi_lab.lab1.caso_c_imagen import (
     mascara_notch_gaussiana,
     mascara_notch_ideal,
 )
+from psi_lab.lab1.datos import cargar_astronaut, cargar_camera
 
 
 def _guardar_csv(ruta, filas):
