@@ -8,6 +8,7 @@
 from numbers import Integral, Real
 
 import numpy as np
+from scipy.ndimage import gaussian_filter, maximum_filter
 from skimage.metrics import structural_similarity as ssim
 
 from psi_lab.lab1.convolucion import convolucion_fft
@@ -130,13 +131,19 @@ def agregar_ruido_periodico(imagen, amplitud, u0, v0):
     return imagen.astype(np.float64, copy=False) + ruido
 
 
-def detectar_picos_periodicos(imagen, n_pares=1, radio_dc=5, separacion=3, umbral_db=20):
+def detectar_picos_periodicos(imagen, n_pares=1, radio_dc=5, separacion=3, umbral_db=20, metodo="contraste"):
     """
     entrada: imagen, matriz real 2D finita y no vacia / n_pares, entero > 0 /
-        radio_dc >= 0 y separacion entera > 0, en bins / umbral_db >= 0.
+        radio_dc >= 0 y separacion entera > 0, en bins / umbral_db >= 0 /
+        metodo, "contraste" o "potencia".
     descripcion: Busca maximos del espectro centrado segun su contraste con
         ocho vecinos, excluyendo continua. Usa vecindades periodicas y agrupa
-        conjugados. Las texturas naturales y la fuga pueden afectar la deteccion.
+        conjugados. El metodo potencia busca concentraciones mas anchas:
+        suaviza la potencia con sigma 3, estima el fondo con sigma 25 y busca
+        maximos en vecindades de 15 bins. Ordena por sqrt(potencia suavizada)
+        * (potencia suavizada / fondo - 1). El umbral compara amplitudes
+        con ocho vecinos en contraste, o potencia suavizada con fondo en potencia.
+        Las texturas naturales y la fuga pueden afectar la deteccion.
     salida: Indices (fila, columna) en un array (K, 2, 2), con K <= n_pares,
         K = 0 si no hay detecciones.
     """
@@ -151,26 +158,39 @@ def detectar_picos_periodicos(imagen, n_pares=1, radio_dc=5, separacion=3, umbra
         raise ValueError("separacion debe ser un entero positivo.")
     if isinstance(umbral_db, (bool, np.bool_)) or not isinstance(umbral_db, Real) or not np.isfinite(umbral_db) or umbral_db < 0:
         raise ValueError("umbral_db debe ser un numero real finito no negativo.")
+    if metodo not in ("contraste", "potencia"):
+        raise ValueError("metodo debe ser 'contraste' o 'potencia'.")
 
     magnitud = np.abs(np.fft.fftshift(np.fft.fft2(imagen.astype(np.float64, copy=False))))
     if np.max(magnitud) == 0:
         return np.empty((0, 2, 2), dtype=int)
     # FFT se permite en el caso aplicado. El piso relativo evita detectar redondeo.
     piso = np.max(magnitud) * 1e-12
-    vecinos = np.stack([
-        np.roll(magnitud, shift=(dy, dx), axis=(0, 1))
-        for dy in [-1, 0, 1] for dx in [-1, 0, 1] if (dy, dx) != (0, 0)
-    ])
-    fondo = np.maximum(np.median(vecinos, axis=0), piso)
-    contraste = 20 * np.log10(np.maximum(magnitud, piso) / fondo)
     alto, ancho = imagen.shape
     y, x = np.ogrid[:alto, :ancho]
     validos = (y - alto // 2)**2 + (x - ancho // 2)**2 > radio_dc**2
-    validos &= (magnitud > piso) & (magnitud >= np.max(vecinos, axis=0)) & (contraste >= umbral_db)
+    if metodo == "contraste":
+        vecinos = np.stack([
+            np.roll(magnitud, shift=(dy, dx), axis=(0, 1))
+            for dy in [-1, 0, 1] for dx in [-1, 0, 1] if (dy, dx) != (0, 0)
+        ])
+        fondo = np.maximum(np.median(vecinos, axis=0), piso)
+        puntuacion = 20 * np.log10(np.maximum(magnitud, piso) / fondo)
+        validos &= (magnitud > piso) & (magnitud >= np.max(vecinos, axis=0)) & (puntuacion >= umbral_db)
+    else:
+        # Normalizar antes de elevar al cuadrado evita desbordar la potencia.
+        potencia = (magnitud / np.max(magnitud))**2
+        suavizada = gaussian_filter(potencia, sigma=3, mode="wrap")
+        fondo = gaussian_filter(potencia, sigma=25, mode="wrap")
+        relacion = suavizada / np.maximum(fondo, 1e-15)
+        contraste_db = 10 * np.log10(np.maximum(relacion, 1e-15))
+        puntuacion = np.sqrt(suavizada) * np.maximum(relacion - 1, 0)
+        # SciPy solo auxilia el suavizado y los maximos, el agrupamiento es propio.
+        validos &= (suavizada == maximum_filter(suavizada, size=15, mode="wrap")) & (puntuacion > 0) & (contraste_db >= umbral_db)
 
     pares = []
     while len(pares) < n_pares and np.any(validos):
-        fila, columna = np.unravel_index(np.argmax(np.where(validos, contraste, -np.inf)), imagen.shape)
+        fila, columna = np.unravel_index(np.argmax(np.where(validos, puntuacion, -np.inf)), imagen.shape)
         # En dimensiones impares, el conjugado no es simplemente (alto-fila, ancho-columna).
         conjugado = ((2 * (alto // 2) - fila) % alto, (2 * (ancho // 2) - columna) % ancho)
         validos[fila, columna] = False
