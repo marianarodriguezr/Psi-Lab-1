@@ -1,75 +1,81 @@
 # PSI 2-2026 - Laboratorio 1
 
-Grupo de trabajo para el curso Procesamiento de Señales e Imágenes (13318), USACH.
+Repositorio del grupo para el Laboratorio 1 de **Procesamiento de Señales e Imágenes (13318)**, Universidad de Santiago de Chile (USACH).
+
+[![CI](https://github.com/marianarodriguezr/Psi-Lab-1/actions/workflows/ci.yml/badge.svg)](https://github.com/marianarodriguezr/Psi-Lab-1/actions/workflows/ci.yml)
+
+**Integrantes:**
+- Sofía Albornoz Vergara
+- Natalia Valdes Ovalle
+- Lucas Villaseca Nieva
+- Mariana Rodriguez Rojas
 
 ## Estructura del Proyecto
-- `src/psi_lab/lab1/`: Herramientas de la Parte Común y Caso C (Imágenes).
-- `tests/lab1/`: Pruebas unitarias y de integración.
+- `src/psi_lab/lab1/`: Paquete instalable con los módulos de la Parte Común (`muestreo.py`, `dft.py`, `convolucion.py`, `filtros.py`), el Caso Aplicado C (`caso_c_imagen.py`, `datos.py`) y los scripts de experimentos (`experimentos/`).
+- `tests/lab1/`: Pruebas automatizadas unitarias (`unit/`) y de integración (`integration/`).
 - `informe/`: Informe técnico breve (`lab1.pdf`).
+- `out/`: Carpeta local donde se exportan las figuras y tablas generadas (excluida de Git).
 
-## Instalación Local
+## Instalación Local (sin Docker)
+Crear el entorno virtual e instalar el paquete en modo editable junto con las dependencias de desarrollo:
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate  
+source .venv/bin/activate  # En Linux / macOS
+# .venv\Scripts\Activate.ps1     # En Windows (PowerShell)
 
-# En Windows: .venv\Scripts\Activate.ps1
 pip install --upgrade pip
 pip install -e ".[dev]"
 ```
 
-## Caso C.4: fotografia real de pantalla
+## Verificar estilo de código, ejecutar la suite completa de pruebas y generar las figuras y tablas en out/:
 
-El experimento usa `data/imagen_moire_pantalla.jpg` (4000 x 2256 pixeles),
-sin redimensionar. Si no existe, `datos.cargar_foto_moire()` lo descarga del
-recurso `imagen_moire_pantalla.jpg` del Release `datos-moire-v2` de este
-repositorio. El nombre nuevo evita reutilizar la cache de la foto del perro.
-La imagen no se agrega a Git.
-
-Antes de integrar este cambio, se debe publicar ese Release con la foto original
-preparada en `data/imagen_moire_pantalla.jpg`. SHA256 esperado del recurso:
-
-```text
-4959b3299a0a69158e90737a5531174e264b631420106736909f54cd7b0cbae2
+```Bash
+ruff check .
+pytest -v
+python -m psi_lab.lab1.figuras
 ```
 
-Para regenerar todas las figuras y tablas:
+## Ejecución con Docker
 
+Construir las imágenes y ejecutar la suite completa de pruebas (unitarias e integración):
 ```bash
 docker compose build
 docker compose run --rm tests
+```
+
+## Reproducir todas las figuras y tablas del Laboratorio 1 en la carpeta local out/
+```bash
 docker compose run --rm lab1
 ```
 
-Para ejecutar solo el caso C en el entorno local:
+## Interfaz Pública del Paquete (psi_lab.lab1)
 
-```bash
-python -m psi_lab.lab1.experimentos.exp_caso
-```
+1. Muestreo y Aliasing (psi_lab.lab1.muestreo)
+muestrear(fun, fs, duracion): Evalúa fun(t) a frecuencia de muestreo fs [Hz] durante duracion [s]. Retorna (t, x).
+frecuencia_alias(f, fs): Calcula la frecuencia aparente [Hz] tras el plegamiento espectral al muestrear f [Hz] a tasa fs [Hz].
+generar_zone_plate(n=512, m=None): Genera una imagen sintética zone plate 2D de n x n píxeles con intensidad normalizada en [0, 1].
+reducir_imagen(imagen, factor, antialias=False, n_coef=101): Decima una imagen 2D por un factor entero (2, 4, etc.), aplicando opcionalmente un filtro pasabajos FIR 2D separable anti-aliasing.
 
-El resultado real se guarda en `out/caso_c_real_moire.png` y `.pdf`. El archivo
-`out/caso_c_real_moire.json` registra los parametros, las detecciones, el recorte
-y las escalas de visualizacion.
+2. Transformada Discreta de Fourier (psi_lab.lab1.dft)
+dft(x) / idft(X): Cálculo directo de la DFT e IDFT 1D ($\mathcal{O}(N^2)$) sobre arreglos 1D.
+fft_manual(x): Implementación recursiva radix-2 ($\mathcal{O}(N \log_2 N)$) para señales de largo potencia de 2.
+ventana(tipo, n): Genera ventanas espectrales ("rectangular", "hann", "hamming") de largo n.
 
-El detector mantiene su criterio original por defecto. C.4 utiliza la opcion
-`metodo="potencia"`: suaviza la potencia espectral con sigma 3 bins, estima el
-fondo con sigma 25 y busca maximos en vecindades de 15 bins. Prioriza
-concentraciones energeticas con contraste sobre ese fondo. Se seleccionan hasta
-12 pares, con radio de exclusion DC de 50 bins, separacion de 45 bins y una
-relacion potencia/fondo minima de 2 (3,01 dB). Las operaciones de suavizado y
-maximos locales usan `scipy.ndimage`, permitido como auxiliar del caso aplicado.
-La seleccion de candidatos y conjugados, las mascaras y el filtrado son propios.
+3. Convolución Lineal (psi_lab.lab1.convolucion)
+convolucion_directa(x, h): Convolución lineal discreta de largo $N + M - 1$ mediante suma directa en el tiempo ($\mathcal{O}(N \cdot M)$). Recibe x (largo $N$) y h (largo $M$).
+convolucion_fft(x, h): Convolución lineal exacta en frecuencia mediante zero-padding hasta potencia de 2 $L \ge N + M - 1$ ($\mathcal{O}(L \log_2 L)$). Recibe x (largo $N$) y h (largo $M$).
 
-Se ensayaron rechazos gaussianos de sigma 8, 20 y 40 bins sobre esta fotografia.
-Se utiliza sigma 20 para reducir la rejilla visible. Este ajuste es especifico
-del experimento, no un optimo general. Un rechazo mas ancho puede eliminar
-detalles legitimos, y el fondo uniforme no permite demostrar su conservacion.
-No se calculan PSNR ni SSIM sin referencia limpia.
+4. Filtros FIR (psi_lab.lab1.filtros)
+fir_pasabajos(fc, fs, n_coef, ventana="hamming"): Diseña un filtro FIR pasabajos de fase lineal con corte fc [Hz], tasa fs [Hz] y largo impar. n_coef.
+filtrar(x, h): Aplica un filtro FIR de coeficientes h sobre la señal 1D x.
 
-Los paneles antes/despues comparten contraste (percentiles 1 y 99 de la original,
-excluyendo el 10% de margenes), coordenadas y escala espectral. El contraste
-solo afecta a las figuras. El recorte central, de hasta 256 x 256 pixeles, se
-muestra sin interpolacion suavizante. La imagen completa es una vista reducida,
-por lo que la trama debe evaluarse en el recorte.
-
-Las pruebas usan exclusivamente imagenes sinteticas y simulan las descargas,
-sin consultar el Release ni necesitar red.
+5. Procesamiento de Imágenes 2D (psi_lab.lab1.caso_c_imagen)
+dft2(imagen, dft1=np.fft.fft) / idft2(X, idft1=np.fft.ifft): DFT e IDFT bidimensional separable por filas y columnas.
+intercambiar_fase(imagen_magnitud, imagen_fase): Reconstruye una imagen 2D combinando la magnitud espectral de la primera con la fase de la segunda.
+detectar_picos_periodicos(imagen, n_pares=1, radio_dc=5, separacion=3, umbral_db=20): Detecta pares de picos conjugados de interferencia periódica en el espectro centrado.
+mascara_notch_ideal(forma, pares, radio=3) / mascara_notch_gaussiana(forma, pares, sigma=3): Construyen máscaras rechazabanda 2D en frecuencia (en bins DFT).
+aplicar_mascara_notch(imagen, mascara): Filtra una imagen 2D en frecuencia aplicando una máscara con simetría conjugada.
+nucleo_gaussiano_1d(sigma, radio=None): Genera un kernel gaussiano 1D normalizado ($\sum k[n] = 1$) para sigma [px].
+convolucion_2d_separable(imagen, kernel_1d): Aplica filtrado espacial 2D separable por filas y columnas reutilizando convolucion_fft con replicación de bordes.
+psnr(im_referencia, im_evaluada, max_val=1.0): Calcula la relación señal/ruido pico en decibeles [dB].
+evaluar_restauracion(im_limpia, im_filtrada, max_val=1.0): Retorna {"psnr_db": float, "ssim": float} evaluando fidelidad cuadrática y similitud estructural.
