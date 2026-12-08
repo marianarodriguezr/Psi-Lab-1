@@ -506,6 +506,7 @@ def test_dft2_coincide_con_fft2():
 def test_idft2_coincide_con_ifft2():
     m = np.random.default_rng(0).standard_normal((4, 6))
     assert np.allclose(idft2(m, idft1=idft), np.fft.ifft2(m))
+    assert np.allclose(idft2(dft2(m, dft1=dft), idft1=idft), m)
 
 
 def test_intercambiar_fase():
