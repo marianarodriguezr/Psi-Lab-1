@@ -1,6 +1,7 @@
 """Experimentos C.1, C.2 y C.3: DFT 2D, intercambio de fase y filtros notch."""
 
 import csv
+import json
 import os
 from pathlib import Path
 
@@ -306,64 +307,83 @@ def _comparar_espacial_vs_notch(out_dir):
         plt.close(fig)
 
 def _caso_real_moire(out_dir):
-    """Aplica filtrado notch a una fotografia real con patron moire (Tarea C.4)."""
+    """Compara la foto real y el notch ajustado, sin referencia limpia (C.4)."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
     imagen = cargar_foto_moire()
     if imagen.ndim == 3:
         imagen = np.mean(imagen, axis=2)
     imagen = np.asarray(imagen, dtype=np.float64)
 
-    # En imagenes reales el patron moire suele tener varios armonicos
-    pares = detectar_picos_periodicos(
-        imagen,
-        n_pares=4,
-        radio_dc=10,
-        separacion=5,
-        umbral_db=14,
-    )
-    mascara = mascara_notch_gaussiana(imagen.shape, pares, sigma=4.0)
-    filtrada = np.clip(aplicar_mascara_notch(imagen, mascara), 0.0, 1.0)
-
-    # Espectros antes y despues (sin referencia limpia, se evalua en frecuencia y bordes)
-    esp_antes = np.abs(np.fft.fftshift(np.fft.fft2(imagen)))
-    esp_despues = np.abs(np.fft.fftshift(np.fft.fft2(filtrada)))
-    db_antes = 20 * np.log10(np.maximum(esp_antes / np.max(esp_antes), 1e-8))
-    db_despues = 20 * np.log10(np.maximum(esp_despues / np.max(esp_antes), 1e-8))
+    # La trama real ocupa regiones mas anchas que los tonos sinteticos.
+    parametros = {
+        "n_pares": 12,
+        "radio_dc": 50,
+        "separacion": 45,
+        "umbral_db": float(10 * np.log10(2)),
+        "metodo": "potencia",
+    }
+    pares = detectar_picos_periodicos(imagen, **parametros)
+    sigma = 20
+    mascara = mascara_notch_gaussiana(imagen.shape, pares, sigma=sigma)
+    sin_recorte = aplicar_mascara_notch(imagen, mascara)
+    filtrada = np.clip(sin_recorte, 0, 1)
 
     alto, ancho = imagen.shape
     cy, cx = alto // 2, ancho // 2
-    recorte = (slice(max(0, cy - 128), min(alto, cy + 128)), slice(max(0, cx - 128), min(ancho, cx + 128)))
+    y0, y1 = max(0, cy - 128), min(alto, cy + 128)
+    x0, x1 = max(0, cx - 128), min(ancho, cx + 128)
+    recorte = (slice(y0, y1), slice(x0, x1))
+    # El contraste se obtiene una vez de la original, excluyendo los margenes.
+    interior = imagen[alto // 10:max(alto // 10 + 1, 9 * alto // 10), ancho // 10:max(ancho // 10 + 1, 9 * ancho // 10)]
+    vmin, vmax = np.percentile(interior, [1, 99])
+    if vmax <= vmin:
+        vmin, vmax = 0, 1
 
-    fig, ejes = plt.subplots(2, 3, figsize=(15, 9))
-    try:
-        ejes[0, 0].imshow(imagen, cmap="gray", vmin=0, vmax=1)
-        ejes[0, 0].set_title("Foto real con moire (Original)")
-        ejes[0, 0].axis("off")
+    espectro = np.abs(np.fft.fftshift(np.fft.fft2(imagen)))
+    referencia = max(float(np.max(espectro)), 1e-12)
+    db_antes = 20 * np.log10(np.maximum(espectro / referencia, 1e-8))
+    espectro = np.abs(np.fft.fftshift(np.fft.fft2(filtrada)))
+    db_despues = 20 * np.log10(np.maximum(espectro / referencia, 1e-8))
 
-        ejes[0, 1].imshow(imagen[recorte], cmap="gray", vmin=0, vmax=1)
-        ejes[0, 1].set_title("Detalle central (Original)")
-        ejes[0, 1].axis("off")
+    # Mismas escalas y coordenadas antes/despues, sin suavizar el recorte.
+    with plt.rc_context({"font.size": 7, "axes.titlesize": 7.5, "xtick.labelsize": 5.5, "ytick.labelsize": 5.5}):
+        fig, ejes = plt.subplots(2, 3, figsize=(17 / 2.54, 8.8 / 2.54), layout="constrained")
+        try:
+            for fila, (img, db, estado) in enumerate([(imagen, db_antes, "original"), (filtrada, db_despues, "filtrada")]):
+                ejes[fila, 0].imshow(img, cmap="gray", vmin=vmin, vmax=vmax, interpolation="antialiased")
+                ejes[fila, 0].set_title("Foto original" if fila == 0 else f"Notch: {len(pares)} pares, sigma = {sigma}")
+                ejes[fila, 0].axis("off")
+                ejes[fila, 1].imshow(img[recorte], cmap="gray", vmin=vmin, vmax=vmax, interpolation="nearest")
+                ejes[fila, 1].set_title(f"Detalle central: {estado}")
+                ejes[fila, 1].axis("off")
+                grafico = ejes[fila, 2].imshow(db, cmap="magma", vmin=-90, vmax=0)
+                ejes[fila, 2].set_title("Espectro y centros seleccionados" if fila == 0 else "Espectro tras el filtrado")
+            for par in pares:
+                ejes[0, 2].scatter(par[:, 1], par[:, 0], facecolors="none", edgecolors="cyan", s=14, linewidths=0.6)
+            fig.colorbar(grafico, ax=ejes[:, 2], shrink=0.75, pad=0.02, label="dB respecto al maximo original")
+            fig.savefig(out_dir / "caso_c_real_moire.png", dpi=400)
+            fig.savefig(out_dir / "caso_c_real_moire.pdf")
+        finally:
+            plt.close(fig)
 
-        ejes[0, 2].imshow(db_antes, cmap="magma", vmin=-90, vmax=0)
-        for par in pares:
-            ejes[0, 2].scatter(par[:, 1], par[:, 0], facecolors="none", edgecolors="cyan", s=80)
-        ejes[0, 2].set_title(f"Espectro original ({len(pares)} pares detectados)")
-
-        ejes[1, 0].imshow(filtrada, cmap="gray", vmin=0, vmax=1)
-        ejes[1, 0].set_title("Restaurada (Notch gaussiano sigma=4)")
-        ejes[1, 0].axis("off")
-
-        ejes[1, 1].imshow(filtrada[recorte], cmap="gray", vmin=0, vmax=1)
-        ejes[1, 1].set_title("Detalle central (Sin franjas)")
-        ejes[1, 1].axis("off")
-
-        ejes[1, 2].imshow(db_despues, cmap="magma", vmin=-90, vmax=0)
-        ejes[1, 2].set_title("Espectro residual tras Notch")
-
-        fig.suptitle("C.4 · Caso real sin referencia: eliminacion de patron moire")
-        fig.tight_layout()
-        fig.savefig(Path(out_dir) / "caso_c_real_moire.png", dpi=160)
-    finally:
-        plt.close(fig)
+    # Se registran parametros, no metricas de calidad sin referencia limpia.
+    mediciones = {
+        "forma": [alto, ancho],
+        "deteccion": parametros,
+        "n_pares_detectados": len(pares),
+        "pares_fila_columna": pares.tolist(),
+        "sigma_bins": sigma,
+        "recorte_filas": [y0, y1],
+        "recorte_columnas": [x0, x1],
+        "escala_gris_comun": [float(vmin), float(vmax)],
+        "contraste_visual": "Percentiles 1 y 99 de la original, sin el 10% de margenes",
+        "escala_espectros_db": [-90, 0],
+        "cambio_rms_sin_clip": float(np.sqrt(np.mean((sin_recorte - imagen)**2))),
+        "fraccion_recortada_0_1": float(np.mean((sin_recorte < 0) | (sin_recorte > 1))),
+        "evaluacion": "Sin referencia limpia, no se calculan PSNR ni SSIM. RMS de cambio no mide calidad.",
+    }
+    (out_dir / "caso_c_real_moire.json").write_text(json.dumps(mediciones, indent=2) + "\n", encoding="utf-8")
 
 
 def generar(out_dir="out"):

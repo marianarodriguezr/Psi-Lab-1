@@ -7,7 +7,8 @@ import urllib.request
 from skimage import data, img_as_float, io
 from skimage.color import rgb2gray
 
-URL_MOIRE = "https://github.com/marianarodriguezr/Psi-Lab-1/releases/download/datos-v1/imagen_moire.png"
+NOMBRE_MOIRE = "imagen_moire_pantalla.jpg"
+URL_MOIRE = f"https://github.com/marianarodriguezr/Psi-Lab-1/releases/download/datos-moire-v2/{NOMBRE_MOIRE}"
 
 def cargar_camera():
     """Imagen 'camera' de skimage.data en escala de grises, float en [0, 1], 512 x 512."""
@@ -20,9 +21,10 @@ def cargar_astronaut():
 
 
 def cargar_foto_moire(carpeta="data"):
-    """Foto real con patron moire, en grises, cuadrada 1024 x 1024"""
+    """Foto real de pantalla, RGB o gris, float en [0, 1], sin redimensionar."""
     os.makedirs(carpeta, exist_ok=True)
-    ruta = os.path.join(carpeta, "imagen_moire.png")
+    # Otro nombre evita reutilizar la fotografia anterior guardada en cache.
+    ruta = os.path.join(carpeta, NOMBRE_MOIRE)
 
     if not os.path.exists(ruta):
         urllib.request.urlretrieve(URL_MOIRE, ruta)

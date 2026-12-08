@@ -523,3 +523,67 @@ def test_intercambiar_fase():
     # El resultado debe conservar la magnitud de la primera imagen
     r = intercambiar_fase(a, b)
     assert np.allclose(np.abs(dft2(r)), np.abs(dft2(a)))
+
+
+def test_deteccion_potencia_localiza_interferencia_extendida():
+    # Una envolvente espacial distribuye el tono entre bins vecinos.
+    alto, ancho = 256, 320
+    y, x = np.mgrid[:alto, :ancho]
+    envolvente = np.exp(-((x - ancho / 2)**2 + (y - alto / 2)**2) / (2 * 12**2))
+    ruido = 0.4 * envolvente * np.cos(2 * np.pi * (60 * x / ancho + 40 * y / alto))
+    aislado = 0.0001 * np.cos(2 * np.pi * (110 * x / ancho + 90 * y / alto))
+    imagen = 0.5 + ruido + aislado
+    anterior = detectar_picos_periodicos(imagen, radio_dc=20)
+    pares = detectar_picos_periodicos(imagen, radio_dc=20, umbral_db=3, metodo="potencia")
+    centro = np.array([alto // 2, ancho // 2])
+    assert {tuple(p) for p in (anterior[0] - centro)} == {(-90, -110), (90, 110)}
+    assert {tuple(p) for p in (pares[0] - centro)} == {(-40, -60), (40, 60)}
+    restaurada = aplicar_mascara_notch(imagen, mascara_notch_gaussiana(imagen.shape, pares, 10))
+    # Se mide error frente al fondo sintetico conocido, no solo cambio visual.
+    assert np.mean((restaurada - 0.5)**2) < 0.02 * np.mean((imagen - 0.5)**2)
+
+
+@pytest.mark.parametrize("forma", [(256, 320), (255, 319)])
+def test_deteccion_potencia_conserva_pares_conjugados(forma):
+    y, x = np.mgrid[:forma[0], :forma[1]]
+    imagen = np.cos(2 * np.pi * (60 * x / forma[1] + 40 * y / forma[0]))
+    pares = detectar_picos_periodicos(imagen, radio_dc=20, umbral_db=3, metodo="potencia")
+    centro = np.array(forma) // 2
+    assert pares.shape == (1, 2, 2)
+    assert {tuple(p) for p in pares[0] - centro} == {(-40, -60), (40, 60)}
+
+
+@pytest.mark.parametrize("imagen", [np.zeros((64, 80)), np.ones((64, 80))])
+def test_deteccion_potencia_sin_interferencia(imagen):
+    pares = detectar_picos_periodicos(imagen, umbral_db=3, metodo="potencia")
+    assert pares.shape == (0, 2, 2)
+
+
+def test_deteccion_rechaza_metodo_desconocido():
+    with pytest.raises(ValueError, match="metodo"):
+        detectar_picos_periodicos(np.ones((8, 8)), metodo="otro")
+
+
+def test_caso_real_documenta_escalas_y_parametros_sin_red(tmp_path, monkeypatch):
+    import json
+
+    import matplotlib.pyplot as plt
+
+    from psi_lab.lab1.experimentos import exp_caso
+
+    imagen = agregar_ruido_periodico(np.full((160, 192), 0.5), 0.2, 65, 25)
+    monkeypatch.setattr(exp_caso, "cargar_foto_moire", lambda: np.repeat(imagen[:, :, None], 3, axis=2))
+    figuras_previas = plt.get_fignums()
+    exp_caso._caso_real_moire(tmp_path)
+    assert plt.get_fignums() == figuras_previas
+    info = json.loads((tmp_path / "caso_c_real_moire.json").read_text())
+    assert info["forma"] == [160, 192]
+    assert info["deteccion"]["metodo"] == "potencia"
+    assert info["n_pares_detectados"] >= 1
+    assert info["sigma_bins"] == 20
+    assert len(info["escala_gris_comun"]) == 2
+    assert info["escala_gris_comun"][0] < info["escala_gris_comun"][1]
+    assert info["recorte_filas"] == [0, 160]
+    assert info["recorte_columnas"] == [0, 192]
+    assert (tmp_path / "caso_c_real_moire.png").read_bytes().startswith(b"\x89PNG")
+    assert (tmp_path / "caso_c_real_moire.pdf").read_bytes().startswith(b"%PDF-")
